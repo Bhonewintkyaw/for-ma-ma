@@ -1,7 +1,17 @@
-/* For Ma Ma 💚 — static site, no backend.
-   ALL content lives in this file + the photos/ folder, so every device
-   shows exactly the same thing. To change anything, edit here, commit, push.
-   (Only the language choice is stored per device.) */
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.4.0/firebase-app.js';
+import {
+  getFirestore,
+  collection,
+  doc,
+  query,
+  limit,
+  getDocFromServer,
+  onSnapshot,
+  addDoc,
+  deleteDoc
+} from 'https://www.gstatic.com/firebasejs/11.4.0/firebase-firestore.js';
+
+/* For Ma Ma 💚 */
 
 /* ---------- Couple ---------- */
 const HER_NAME = 'မမ';
@@ -34,7 +44,7 @@ my: {
   "letters.tag":"မေတ္တာစာများ","letters.title":"နှလုံးသားထဲက စာလက်ဆောင်များ",
   "letters.sub":"",
   "gallery.tag":"မမ ရဲ့ ပုံရိပ်များ","gallery.title":"မမရဲ့ လှပသော အခိုက်အတန့်များ",
-  "gallery.sub":"ထာဝရသိမ်းထားချင်တဲ့ အခိုက်အတန့်များ။",
+  "gallery.sub":"ဓာတ်ပုံအသစ်များ တင်နိုင်ပြီး Cloud Database ပေါ်တွင် အမြဲသိမ်းဆည်းထားနိုင်ပါသည် 📸",
   "gallery.add":"📸 ဓာတ်ပုံထည့်ရန်",
   "gallery.hint":"အကြံပြုချက် - ဓာတ်ပုံကိုတို့ပြီး အပြည့်ကြည့်နိုင်တယ်။",
   "story.tag":"မမ နဲ့ မောင့် ရဲ့ ဇာတ်လမ်း","story.title":"မမနဲ့ မောင် ရဲ့ ချစ်ခြင်းခရီး","story.sub":"မမ နဲ့ မောင် ရဲ့ အမှတ်တရ များ",
@@ -172,7 +182,6 @@ function showLetter(idx){
 function openLetterModal(idx){
   showLetter(idx);
   if(letterModal){
-    letterModal.style.display = 'flex';
     letterModal.classList.add('open');
     document.body.classList.add('modal-open');
   }
@@ -180,7 +189,6 @@ function openLetterModal(idx){
 
 function closeLetterModal(){
   if(letterModal){
-    letterModal.style.display = 'none';
     letterModal.classList.remove('open');
     document.body.classList.remove('modal-open');
   }
@@ -212,7 +220,7 @@ if(letterModalPrev) letterModalPrev.onclick = ()=> showLetter(currentLetterIdx -
 const letterModalNext = document.getElementById('letterModalNext');
 if(letterModalNext) letterModalNext.onclick = ()=> showLetter(currentLetterIdx + 1);
 
-/* ---------- Gallery & Lightbox with Arrows ---------- */
+/* ---------- Gallery & Lightbox with Arrows & Delete ---------- */
 let currentPhotoIdx = 0;
 const lb = document.getElementById('lightbox');
 const lbImg = document.getElementById('lbImg');
@@ -221,22 +229,43 @@ const lbCounter = document.getElementById('lbCounter');
 const lbPrev = document.getElementById('lbPrev');
 const lbNext = document.getElementById('lbNext');
 const lbClose = document.getElementById('lbClose');
+const lbDeleteBtn = document.getElementById('lbDeleteBtn');
+
+// Default initial embedded photos
+const DEFAULT_PHOTOS = PHOTOS.map((p, idx) => ({
+  id: 'def_' + idx,
+  src: p.src,
+  cap: p.cap || 'မမ',
+  isDefault: true
+}));
+let deletedDefaultIds = [];
+try {
+  deletedDefaultIds = JSON.parse(localStorage.getItem('formama_deleted_defaults') || '[]');
+} catch(e) {}
+
+let cloudPhotos = [];
+let allPhotos = [...DEFAULT_PHOTOS];
+
+function updateMergedPhotos(){
+  const activeDefaults = DEFAULT_PHOTOS.filter(p => !deletedDefaultIds.includes(p.id));
+  allPhotos = [...cloudPhotos, ...activeDefaults];
+  renderGallery();
+}
 
 function showPhoto(i){
-  if(!PHOTOS.length) return;
-  if(i < 0) i = PHOTOS.length - 1;
-  if(i >= PHOTOS.length) i = 0;
+  if(!allPhotos.length) return;
+  if(i < 0) i = allPhotos.length - 1;
+  if(i >= allPhotos.length) i = 0;
   currentPhotoIdx = i;
-  if(lbImg) lbImg.src = PHOTOS[i].src;
-  if(lbCap) lbCap.textContent = PHOTOS[i].cap || '';
-  if(lbCounter) lbCounter.textContent = (currentPhotoIdx + 1) + ' / ' + PHOTOS.length;
+  if(lbImg) lbImg.src = allPhotos[i].src;
+  if(lbCap) lbCap.textContent = allPhotos[i].cap || '';
+  if(lbCounter) lbCounter.textContent = (currentPhotoIdx + 1) + ' / ' + allPhotos.length;
 }
 
 function openLightbox(i){
-  if(!PHOTOS[i]) return;
+  if(!allPhotos[i]) return;
   showPhoto(i);
   if(lb){
-    lb.style.display = 'flex';
     lb.classList.add('open');
     document.body.classList.add('modal-open');
   }
@@ -244,22 +273,83 @@ function openLightbox(i){
 
 function closeLightbox(){
   if(lb){
-    lb.style.display = 'none';
     lb.classList.remove('open');
     document.body.classList.remove('modal-open');
   }
 }
 
+async function confirmDeletePhoto(photoId){
+  const p = allPhotos.find(item => item.id === photoId);
+  if(!p) return;
+
+  const confirmed = await openConfirmModal({
+    title: "ဓာတ်ပုံ ဖျက်မလား?",
+    message: "ဒီဓာတ်ပုံကို ဖျက်ရန် သေချာပါသလား?",
+    confirmText: "ဖျက်မည် 🗑️"
+  });
+  if(!confirmed) return;
+
+  if(p.isDefault){
+    if(!deletedDefaultIds.includes(photoId)){
+      deletedDefaultIds.push(photoId);
+      try {
+        localStorage.setItem('formama_deleted_defaults', JSON.stringify(deletedDefaultIds));
+      } catch(e) {}
+    }
+    updateMergedPhotos();
+    if(lb && lb.classList.contains('open')){
+      if(allPhotos.length === 0) closeLightbox();
+      else showPhoto(Math.min(currentPhotoIdx, allPhotos.length - 1));
+    }
+    showToast("ဓာတ်ပုံကို ဖယ်ရှားပြီးပါပြီ 🗑️", "success");
+  } else if(db){
+    const targetPath = 'photos/' + photoId;
+    try {
+      await deleteDoc(doc(db, 'photos', photoId));
+      if(lb && lb.classList.contains('open')){
+        setTimeout(()=>{
+          if(allPhotos.length === 0) closeLightbox();
+          else showPhoto(Math.min(currentPhotoIdx, allPhotos.length - 1));
+        }, 120);
+      }
+      showToast("ဓာတ်ပုံကို Database မှ ဖျက်ပြီးပါပြီ 🗑️", "success");
+    } catch(err){
+      showToast("ဓာတ်ပုံဖျက်ရာတွင် အမှားဖြစ်သွားပါသည်", "error");
+      handleFirestoreError(err, OperationType.DELETE, targetPath);
+    }
+  } else {
+    showToast("Database ဆာဗာနှင့် ချိတ်ဆက်နေဆဲဖြစ်ပါသည်", "error");
+  }
+}
+
 function renderGallery(){
   const grid = document.getElementById('galleryGrid');
-  grid.innerHTML = PHOTOS.map((p, i)=>
-    '<div class="g-photo" data-i="' + i + '"><img src="' + p.src + '" alt="' + esc(p.cap) + '" loading="lazy" onerror="this.closest(\'.g-photo\').style.display=\'none\'"><div class="cap">' + esc(p.cap) + '</div></div>'
+  if(!grid) return;
+  if(!allPhotos.length){
+    grid.innerHTML = '<div class="gallery-empty">ဓာတ်ပုံ မရှိသေးပါ — ➕ ဓာတ်ပုံအသစ်တင်ရန် ခလုတ်ကို နှိပ်၍ ပုံအသစ်များ တင်နိုင်ပါသည် 📸</div>';
+    return;
+  }
+  grid.innerHTML = allPhotos.map((p, i)=>
+    '<div class="g-photo" data-i="' + i + '" data-id="' + esc(p.id) + '">' +
+      '<img src="' + p.src + '" alt="' + esc(p.cap) + '" loading="lazy" onerror="this.closest(\'.g-photo\').style.display=\'none\'">' +
+      '<div class="cap">' + esc(p.cap) + '</div>' +
+      '<button class="photo-del-icon" data-id="' + esc(p.id) + '" title="ဒီပုံကို ဖျက်မည်" aria-label="Delete photo">🗑️</button>' +
+    '</div>'
   ).join('');
+
   grid.querySelectorAll('.g-photo').forEach(el=>{
     el.onclick = ()=> openLightbox(parseInt(el.dataset.i, 10));
   });
+
+  grid.querySelectorAll('.photo-del-icon').forEach(btn=>{
+    btn.onclick = (e)=>{
+      e.stopPropagation();
+      confirmDeletePhoto(btn.dataset.id);
+    };
+  });
+
   const heroPhoto = document.getElementById('heroPhoto');
-  if(heroPhoto && PHOTOS.length) heroPhoto.src = PHOTOS[0].src;
+  if(heroPhoto && allPhotos.length) heroPhoto.src = allPhotos[0].src;
   const heroImg = document.getElementById('heroImg');
   if(heroImg){
     heroImg.style.cursor = 'pointer';
@@ -271,6 +361,14 @@ function renderGallery(){
 if(lbClose) lbClose.onclick = closeLightbox;
 if(lbPrev) lbPrev.onclick = (e)=>{ e.stopPropagation(); showPhoto(currentPhotoIdx - 1); };
 if(lbNext) lbNext.onclick = (e)=>{ e.stopPropagation(); showPhoto(currentPhotoIdx + 1); };
+if(lbDeleteBtn) {
+  lbDeleteBtn.onclick = (e)=>{
+    e.stopPropagation();
+    if(!allPhotos.length) return;
+    const cur = allPhotos[currentPhotoIdx];
+    if(cur) confirmDeletePhoto(cur.id);
+  };
+}
 if(lb){
   lb.onclick = e=>{
     if(e.target === lb || e.target.classList.contains('lb-content')) closeLightbox();
@@ -279,6 +377,7 @@ if(lb){
 
 /* Keyboard navigation & Gestures */
 document.addEventListener('keydown', e=>{
+  if(document.getElementById('confirmModal')?.classList.contains('open') || document.getElementById('captionModal')?.classList.contains('open')) return;
   if(lb && lb.classList.contains('open')){
     if(e.key === 'ArrowLeft') showPhoto(currentPhotoIdx - 1);
     else if(e.key === 'ArrowRight') showPhoto(currentPhotoIdx + 1);
@@ -323,44 +422,109 @@ document.getElementById('nextReasonBtn').onclick = ()=>{
   reasonText.textContent = r;
 };
 
-/* ---------- Music - YouTube song on repeat (needs one tap first) ---------- */
+/* ---------- Music - YouTube song on repeat (resilient loader) ---------- */
 const YT_VIDEO_ID = '4j0Vdb0Sj38';
 let ytPlayer = null, ytReady = false, userGestured = false;
 let playing = false;
+let ytUnavailable = false;
+
 function refreshMusicBtn(){
-  document.getElementById('playMusicBtn').textContent = playing ? t('hero.pause') : t('hero.play');
+  const sBtn = document.getElementById('playMusicBtn');
+  if(sBtn) sBtn.textContent = playing ? t('hero.pause') : t('hero.play');
+  const fBar = document.getElementById('floatingMusicBar');
+  const fBtn = document.getElementById('floatMusicToggleBtn');
+  const fStatus = document.getElementById('musicStatusText');
+  if(fBar) fBar.classList.toggle('playing', playing);
+  if(fBtn) fBtn.textContent = playing ? '❚❚' : '▶';
+  if(fStatus) fStatus.textContent = playing ? 'တေးဂီတ ဖွင့်ထားပါသည် 🎵' : 'ဖွင့်ရန် တို့ပါ 💚';
 }
 function tryAutoplay(){
   if(playing || !ytReady || !ytPlayer || !userGestured) return;
   try{ ytPlayer.playVideo(); }catch(e){}
 }
 function markGesture(){ userGestured = true; tryAutoplay(); }
-function onYouTubeIframeAPIReady(){
+
+function initYtPlayer(){
+  if(ytPlayer || !window.YT || !window.YT.Player) return;
   try{
-    ytPlayer = new YT.Player('ytPlayer', {
+    ytPlayer = new window.YT.Player('ytPlayer', {
       height: '2', width: '2',
       videoId: YT_VIDEO_ID,
-      playerVars: {autoplay: 1, loop: 1, playlist: YT_VIDEO_ID, controls: 0, disablekb: 1, fs: 0, modestbranding: 1, rel: 0, playsinline: 1},
+      playerVars: {autoplay: 0, loop: 1, playlist: YT_VIDEO_ID, controls: 0, disablekb: 1, fs: 0, modestbranding: 1, rel: 0, playsinline: 1},
       events: {
-        onReady: ()=>{ ytReady = true; tryAutoplay(); },
+        onReady: ()=>{ ytReady = true; ytUnavailable = false; tryAutoplay(); },
         onStateChange: e=>{
-          if(e.data === YT.PlayerState.PLAYING){ playing = true; refreshMusicBtn(); }
-          else if(e.data === YT.PlayerState.PAUSED){ playing = false; refreshMusicBtn(); }
+          if(e.data === window.YT.PlayerState.PLAYING){ playing = true; refreshMusicBtn(); }
+          else if(e.data === window.YT.PlayerState.PAUSED || e.data === window.YT.PlayerState.ENDED){ playing = false; refreshMusicBtn(); }
+        },
+        onError: ()=>{
+          ytUnavailable = true;
+          playing = false;
+          refreshMusicBtn();
         }
       }
     });
-  }catch(e){}
+  }catch(e){
+    ytUnavailable = true;
+  }
 }
-document.getElementById('playMusicBtn').onclick = ()=>{
-  if(!ytReady || !ytPlayer) return;
-  try{ if(playing) ytPlayer.pauseVideo(); else ytPlayer.playVideo(); }catch(e){}
-};
+
+window.onYouTubeIframeAPIReady = initYtPlayer;
+if(window.YT && window.YT.Player){
+  initYtPlayer();
+} else if(!document.querySelector('script[src*="youtube.com/iframe_api"]')){
+  const ytScript = document.createElement('script');
+  ytScript.src = 'https://www.youtube.com/iframe_api';
+  ytScript.async = true;
+  ytScript.onerror = ()=>{ ytUnavailable = true; };
+  document.head.appendChild(ytScript);
+}
+
+function toggleMusic(){
+  userGestured = true;
+  if(ytUnavailable){
+    showToast("တေးဂီတဖွင့်စက် ချိတ်ဆက်မရပါ — အင်တာနက်လိုင်း စစ်ဆေးပေးပါ 🎵", "error");
+    return;
+  }
+  if(!ytReady || !ytPlayer){
+    showToast("သီချင်းဖွင့်စက်ကို ပြင်ဆင်နေပါသည်... ခေတ္တစောင့်ပါ 🎵", "info");
+    return;
+  }
+  try{
+    if(playing) ytPlayer.pauseVideo();
+    else ytPlayer.playVideo();
+  }catch(e){
+    showToast("သီချင်းဖွင့်ရာတွင် အဆင်မပြေပါ 🎵", "error");
+  }
+}
+const playMusicBtn = document.getElementById('playMusicBtn');
+if(playMusicBtn) playMusicBtn.onclick = toggleMusic;
+const floatMusicBtn = document.getElementById('floatMusicToggleBtn');
+if(floatMusicBtn) floatMusicBtn.onclick = toggleMusic;
 ['pointerdown','keydown','touchend'].forEach(ev=>document.addEventListener(ev, markGesture, {once:true}));
 
-/* ---------- Nav ---------- */
-document.getElementById('hamburger').onclick = ()=>{
-  document.getElementById('navLinks').classList.toggle('open');
-};
+/* ---------- Nav (mobile drawer toggle + auto-close) ---------- */
+const hamburgerBtn = document.getElementById('hamburger');
+const navLinksEl = document.getElementById('navLinks');
+function closeMobileNav(){
+  if(navLinksEl) navLinksEl.classList.remove('open');
+  if(hamburgerBtn) hamburgerBtn.setAttribute('aria-expanded', 'false');
+}
+if(hamburgerBtn && navLinksEl){
+  hamburgerBtn.onclick = (e)=>{
+    e.stopPropagation();
+    const isOpen = navLinksEl.classList.toggle('open');
+    hamburgerBtn.setAttribute('aria-expanded', String(isOpen));
+  };
+  navLinksEl.querySelectorAll('a').forEach(link=>{
+    link.addEventListener('click', closeMobileNav);
+  });
+  document.addEventListener('click', (e)=>{
+    if(navLinksEl.classList.contains('open') && !navLinksEl.contains(e.target) && !hamburgerBtn.contains(e.target)){
+      closeMobileNav();
+    }
+  });
+}
 
 /* ---------- Floating hearts ---------- */
 const heartsBg = document.getElementById('heartsBg');
@@ -390,8 +554,611 @@ function applyLang(){
   renderNames();
   renderLetters();
   renderTimeline();
-  renderGallery();
+  renderMilestones();
+  updateMergedPhotos();
   reasonText.textContent = reasons_my[0];
   refreshMusicBtn();
 }
 applyLang();
+
+/* ---------- Custom In-App Modals & Toast System ---------- */
+const appToast = document.getElementById('appToast');
+let toastTimer = null;
+function showToast(message, type = 'info'){
+  if(!appToast) return;
+  appToast.textContent = message;
+  appToast.className = 'app-toast show' + (type === 'error' ? ' toast-error' : type === 'success' ? ' toast-success' : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=>{
+    appToast.classList.remove('show');
+  }, 3600);
+}
+
+const captionModal = document.getElementById('captionModal');
+const captionModalBackdrop = document.getElementById('captionModalBackdrop');
+const captionModalClose = document.getElementById('captionModalClose');
+const captionPreviewImg = document.getElementById('captionPreviewImg');
+const captionInput = document.getElementById('captionInput');
+const captionCancelBtn = document.getElementById('captionCancelBtn');
+const captionConfirmBtn = document.getElementById('captionConfirmBtn');
+
+function openCaptionModal(previewDataUrl, defaultCap = 'ချစ်စရာ မမ'){
+  return new Promise((resolve)=>{
+    if(!captionModal || !captionInput || !captionConfirmBtn){
+      resolve(defaultCap);
+      return;
+    }
+    if(captionPreviewImg) captionPreviewImg.src = previewDataUrl || '';
+    captionInput.value = defaultCap;
+    captionModal.classList.add('open');
+    document.body.classList.add('modal-open');
+    setTimeout(()=>{ captionInput.focus(); captionInput.select(); }, 40);
+
+    const cleanup = (result)=>{
+      captionModal.classList.remove('open');
+      if(!lb?.classList.contains('open') && !letterModal?.classList.contains('open') && !confirmModal?.classList.contains('open')){
+        document.body.classList.remove('modal-open');
+      }
+      captionConfirmBtn.onclick = null;
+      captionCancelBtn.onclick = null;
+      if(captionModalClose) captionModalClose.onclick = null;
+      if(captionModalBackdrop) captionModalBackdrop.onclick = null;
+      captionInput.onkeydown = null;
+      document.removeEventListener('keydown', escHandler);
+      resolve(result);
+    };
+
+    const escHandler = (e)=>{
+      if(e.key === 'Escape') cleanup(null);
+    };
+
+    captionConfirmBtn.onclick = ()=>{
+      const val = captionInput.value.trim();
+      cleanup(val ? val.slice(0, 200) : defaultCap);
+    };
+    captionCancelBtn.onclick = ()=> cleanup(null);
+    if(captionModalClose) captionModalClose.onclick = ()=> cleanup(null);
+    if(captionModalBackdrop) captionModalBackdrop.onclick = ()=> cleanup(null);
+    captionInput.onkeydown = (e)=>{
+      if(e.key === 'Enter'){
+        e.preventDefault();
+        captionConfirmBtn.click();
+      }
+    };
+    document.addEventListener('keydown', escHandler);
+  });
+}
+
+const confirmModal = document.getElementById('confirmModal');
+const confirmModalBackdrop = document.getElementById('confirmModalBackdrop');
+const confirmModalTitle = document.getElementById('confirmModalTitle');
+const confirmModalMessage = document.getElementById('confirmModalMessage');
+const confirmCancelBtn = document.getElementById('confirmCancelBtn');
+const confirmDeleteBtn = document.getElementById('confirmDeleteBtn');
+
+function openConfirmModal({ title, message, confirmText = 'ဖျက်မည်' }){
+  return new Promise((resolve)=>{
+    if(!confirmModal || !confirmDeleteBtn || !confirmCancelBtn){
+      resolve(false);
+      return;
+    }
+    if(confirmModalTitle) confirmModalTitle.textContent = title || 'ဖျက်ရန် သေချာပါသလား?';
+    if(confirmModalMessage) confirmModalMessage.textContent = message || '';
+    confirmDeleteBtn.textContent = confirmText;
+    confirmModal.classList.add('open');
+    document.body.classList.add('modal-open');
+
+    const cleanup = (result)=>{
+      confirmModal.classList.remove('open');
+      if(!lb?.classList.contains('open') && !letterModal?.classList.contains('open') && !captionModal?.classList.contains('open')){
+        document.body.classList.remove('modal-open');
+      }
+      confirmDeleteBtn.onclick = null;
+      confirmCancelBtn.onclick = null;
+      if(confirmModalBackdrop) confirmModalBackdrop.onclick = null;
+      document.removeEventListener('keydown', escHandler);
+      resolve(result);
+    };
+
+    const escHandler = (e)=>{
+      if(e.key === 'Escape') cleanup(false);
+    };
+
+    confirmDeleteBtn.onclick = ()=> cleanup(true);
+    confirmCancelBtn.onclick = ()=> cleanup(false);
+    if(confirmModalBackdrop) confirmModalBackdrop.onclick = ()=> cleanup(false);
+    document.addEventListener('keydown', escHandler);
+  });
+}
+
+/* ---------- Firebase Firestore Integration (Modular ESM v11) ---------- */
+const OperationType = {
+  CREATE: 'create',
+  UPDATE: 'update',
+  DELETE: 'delete',
+  LIST: 'list',
+  GET: 'get',
+  WRITE: 'write'
+};
+
+function handleFirestoreError(error, operationType, path){
+  const errInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: null,
+      email: null,
+      emailVerified: null,
+      isAnonymous: null,
+      tenantId: null,
+      providerInfo: []
+    },
+    operationType,
+    path
+  };
+  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
+}
+
+let db = null;
+
+async function testConnection(){
+  if(!db) return;
+  try {
+    await getDocFromServer(doc(db, 'test', 'connection'));
+  } catch (error) {
+    if(error instanceof Error && error.message.includes('the client is offline')){
+      console.error('Please check your Firebase configuration.');
+      showToast('Database ဆာဗာသို့ ချိတ်ဆက်မရပါ — အင်တာနက်လိုင်း စစ်ဆေးပေးပါ', 'error');
+    }
+  }
+}
+
+function readFileAsDataUrl(file){
+  return new Promise((resolve, reject)=>{
+    const reader = new FileReader();
+    reader.onerror = reject;
+    reader.onload = ()=> resolve(reader.result);
+    reader.readAsDataURL(file);
+  });
+}
+
+function compressImage(file){
+  return new Promise(async (resolve, reject)=>{
+    try {
+      const rawDataUrl = await readFileAsDataUrl(file);
+      const img = new Image();
+      img.onerror = reject;
+      img.onload = ()=>{
+        const attempts = [
+          { maxDim: 1000, quality: 0.78 },
+          { maxDim: 900, quality: 0.70 },
+          { maxDim: 800, quality: 0.62 },
+          { maxDim: 680, quality: 0.55 },
+          { maxDim: 560, quality: 0.48 }
+        ];
+        for(const step of attempts){
+          let w = img.width;
+          let h = img.height;
+          if(w > step.maxDim || h > step.maxDim){
+            if(w > h){
+              h = Math.round((h * step.maxDim) / w);
+              w = step.maxDim;
+            } else {
+              w = Math.round((w * step.maxDim) / h);
+              h = step.maxDim;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          const dataUrl = canvas.toDataURL('image/jpeg', step.quality);
+          if(dataUrl.length <= 750000){
+            resolve(dataUrl);
+            return;
+          }
+        }
+        reject(new Error('ပုံဖိုင်အရွယ်အစား ကြီးလွန်းနေပါသည် — ပိုသေးသောပုံ ရွေးချယ်ပေးပါ'));
+      };
+      img.src = rawDataUrl;
+    } catch (err) {
+      reject(err);
+    }
+  });
+}
+
+// Wishes & Love Notes Jar UI
+const wishForm = document.getElementById('wishForm');
+const wishSender = document.getElementById('wishSender');
+const wishText = document.getElementById('wishText');
+const wishesList = document.getElementById('wishesList');
+const sendWishBtn = document.getElementById('sendWishBtn');
+
+function formatWishDate(isoStr){
+  if(!isoStr) return '';
+  try {
+    const d = new Date(isoStr);
+    return d.toLocaleDateString('my-MM', { month: 'short', day: 'numeric', year: 'numeric' });
+  } catch(e){
+    return '';
+  }
+}
+
+function renderWishesLoading(){
+  if(!wishesList) return;
+  wishesList.innerHTML = '<div class="wish-loading">ဆုတောင်းလွှာများကို ဖတ်နေပါသည်... ⏳</div>';
+}
+
+function renderWishes(wishes){
+  if(!wishesList) return;
+  if(!wishes || wishes.length === 0){
+    wishesList.innerHTML = '<div class="wish-empty">မေတ္တာဆုတောင်းလွှာ မရှိသေးပါ — ပထမဆုံး ဆုတောင်းစကားလေး ရေးသားပေးပို့လိုက်ပါ 🌿</div>';
+    return;
+  }
+
+  wishesList.innerHTML = wishes.map(w =>
+    '<div class="wish-card" data-id="' + esc(w.id) + '">' +
+      '<div class="wish-header">' +
+        '<div class="wish-sender-info">' +
+          '<span class="wish-sender-badge">💌 ' + esc(w.sender) + '</span>' +
+          '<span class="wish-date">' + esc(formatWishDate(w.createdAt)) + '</span>' +
+        '</div>' +
+        '<button class="wish-del-btn" data-id="' + esc(w.id) + '" title="ဒီဆုတောင်းလွှာကို ဖျက်မည်" aria-label="Delete wish">🗑️</button>' +
+      '</div>' +
+      '<p class="wish-body">' + esc(w.text) + '</p>' +
+    '</div>'
+  ).join('');
+
+  wishesList.querySelectorAll('.wish-del-btn').forEach(btn => {
+    btn.onclick = async (e) => {
+      e.stopPropagation();
+      const id = btn.dataset.id;
+      const confirmed = await openConfirmModal({
+        title: "ဆုတောင်းလွှာ ဖျက်မလား?",
+        message: "ဒီဆုတောင်းလွှာကို ဖျက်ရန် သေချာပါသလား?",
+        confirmText: "ဖျက်မည် 🗑️"
+      });
+      if(!confirmed) return;
+
+      if(!db){
+        showToast("Database ဆာဗာနှင့် ချိတ်ဆက်နေဆဲဖြစ်ပါသည်", "error");
+        return;
+      }
+
+      const targetPath = 'wishes/' + id;
+      try {
+        await deleteDoc(doc(db, 'wishes', id));
+        showToast("ဆုတောင်းလွှာကို ဖျက်ပြီးပါပြီ 🗑️", "success");
+      } catch(err){
+        showToast("ဖျက်ရာတွင် အမှားဖြစ်သွားပါသည်", "error");
+        handleFirestoreError(err, OperationType.DELETE, targetPath);
+      }
+    };
+  });
+}
+
+renderWishesLoading();
+
+async function initFirebase(){
+  try {
+    const res = await fetch('/firebase-applet-config.json', { cache: 'no-store' });
+    if(!res.ok) throw new Error('Firebase config load failed');
+    const cfg = await res.json();
+    const app = initializeApp(cfg);
+    db = getFirestore(app, cfg.firestoreDatabaseId);
+
+    await testConnection();
+
+    // 1. Bounded real-time listener for Photos collection
+    const photosQuery = query(collection(db, 'photos'), limit(50));
+    onSnapshot(photosQuery, (snapshot) => {
+      const photos = [];
+      snapshot.forEach((docSnap) => {
+        const data = docSnap.data();
+        photos.push({
+          id: docSnap.id,
+          src: data.src,
+          cap: data.cap || 'မမ',
+          uploadedAt: data.uploadedAt || '',
+          isDefault: false
+        });
+      });
+      photos.sort((a, b) => (b.uploadedAt || '').localeCompare(a.uploadedAt || ''));
+      cloudPhotos = photos;
+      updateMergedPhotos();
+    }, (err) => {
+      updateMergedPhotos();
+      showToast("ဓာတ်ပုံများ Database မှ ဖတ်ယူရာတွင် အမှားဖြစ်သွားပါသည်", "error");
+      handleFirestoreError(err, OperationType.LIST, 'photos');
+    });
+
+    // 2. Bounded real-time listener for Wishes collection
+    const wishesQuery = query(collection(db, 'wishes'), limit(50));
+    onSnapshot(wishesQuery, (snapshot) => {
+      const wishes = [];
+      snapshot.forEach((docSnap) => {
+        const data = docSnap.data();
+        wishes.push({
+          id: docSnap.id,
+          sender: data.sender || 'မောင်',
+          text: data.text || '',
+          createdAt: data.createdAt || ''
+        });
+      });
+      wishes.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+      renderWishes(wishes);
+    }, (err) => {
+      renderWishes([]);
+      showToast("ဆုတောင်းလွှာများ ဖတ်ယူရာတွင် အမှားဖြစ်သွားပါသည်", "error");
+      handleFirestoreError(err, OperationType.LIST, 'wishes');
+    });
+  } catch (err) {
+    console.warn("Firebase initialization error:", err);
+    renderWishes([]);
+    showToast("Database ချိတ်ဆက်မှု မအောင်မြင်ပါ — ခေတ္တနေ၍ ပြန်စမ်းကြည့်ပါ", "error");
+  }
+}
+
+initFirebase();
+
+// Photo upload handler
+const photoFileInput = document.getElementById('photoFileInput');
+const uploadProgress = document.getElementById('uploadProgress');
+
+if(photoFileInput){
+  photoFileInput.addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if(!file) return;
+
+    if(!file.type.startsWith('image/')){
+      showToast("ကျေးဇူးပြု၍ ဓာတ်ပုံဖိုင် (Image) သာ ရွေးချယ်ပေးပါ 📸", "error");
+      photoFileInput.value = '';
+      return;
+    }
+
+    let previewUrl = '';
+    try {
+      previewUrl = await readFileAsDataUrl(file);
+    } catch(err){
+      showToast("ဓာတ်ပုံဖိုင် ဖတ်ယူ၍ မရပါ", "error");
+      photoFileInput.value = '';
+      return;
+    }
+
+    const defaultCap = "ချစ်စရာ မမ";
+    const userCap = await openCaptionModal(previewUrl, defaultCap);
+    if(userCap === null){
+      photoFileInput.value = '';
+      return;
+    }
+    const caption = userCap.trim() ? userCap.trim().slice(0, 200) : defaultCap;
+
+    if(uploadProgress){
+      uploadProgress.style.display = 'inline-block';
+      uploadProgress.textContent = "ပုံကို ချုံ့ပြီး Database ပေါ်သို့ တင်နေပါသည်... ⏳";
+    }
+
+    try {
+      const compressedDataUrl = await compressImage(file);
+
+      if(!db){
+        throw new Error("Database ဆာဗာနှင့် ချိတ်ဆက်နေဆဲဖြစ်ပါသည်။ ခေတ္တစောင့်ပြီး ပြန်လည်ကြိုးစားပေးပါ");
+      }
+
+      try {
+        await addDoc(collection(db, 'photos'), {
+          src: compressedDataUrl,
+          cap: caption,
+          uploadedAt: new Date().toISOString()
+        });
+      } catch(fsErr){
+        showToast("ဓာတ်ပုံတင်ရာတွင် အမှားဖြစ်သွားပါသည်", "error");
+        handleFirestoreError(fsErr, OperationType.CREATE, 'photos');
+      }
+
+      if(uploadProgress){
+        uploadProgress.textContent = "အောင်မြင်စွာ တင်ပြီးပါပြီ! ✨";
+        setTimeout(() => { uploadProgress.style.display = 'none'; }, 2200);
+      }
+      showToast("ဓာတ်ပုံအသစ်ကို အောင်မြင်စွာ တင်ပြီးပါပြီ 📸✨", "success");
+    } catch (err) {
+      console.error("Upload error:", err);
+      showToast(err.message || "ဓာတ်ပုံတင်ရာတွင် အမှားဖြစ်သွားပါသည်", "error");
+      if(uploadProgress) uploadProgress.style.display = 'none';
+    } finally {
+      photoFileInput.value = '';
+    }
+  });
+}
+
+// Wish submit handler
+if(wishForm){
+  wishForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const sender = wishSender ? wishSender.value.trim().slice(0, 50) : '';
+    const text = wishText ? wishText.value.trim().slice(0, 500) : '';
+
+    if(!sender || !text){
+      showToast("ကျေးဇူးပြု၍ အမည်နှင့် ဆုတောင်းစကားလေး ထည့်ပေးပါ 🌿", "error");
+      return;
+    }
+
+    if(sendWishBtn){
+      sendWishBtn.disabled = true;
+      sendWishBtn.textContent = "ပေးပို့နေပါသည်... ⏳";
+    }
+
+    try {
+      if(!db){
+        throw new Error("Database ဆာဗာနှင့် ချိတ်ဆက်နေဆဲဖြစ်ပါသည်");
+      }
+
+      try {
+        await addDoc(collection(db, 'wishes'), {
+          sender: sender,
+          text: text,
+          createdAt: new Date().toISOString()
+        });
+      } catch(fsErr){
+        showToast("ဆုတောင်းလွှာ ပေးပို့ရာတွင် အမှားဖြစ်သွားပါသည်", "error");
+        handleFirestoreError(fsErr, OperationType.CREATE, 'wishes');
+      }
+
+      if(wishText) wishText.value = '';
+      showToast("ဆုတောင်းလွှာ ပေးပို့ပြီးပါပြီ 💌", "success");
+    } catch (err) {
+      console.error("Wish submit error:", err);
+      showToast(err.message || "ဆုတောင်းလွှာ ပေးပို့ရာတွင် အမှားဖြစ်သွားပါသည်", "error");
+    } finally {
+      if(sendWishBtn){
+        sendWishBtn.disabled = false;
+        sendWishBtn.textContent = "ဆုတောင်းလွှာ ပေးပို့မည် 💌";
+      }
+    }
+  });
+}
+
+/* ===================================================
+   THEME SWITCHER (Light / Dark mode)
+   =================================================== */
+const themeToggleBtn = document.getElementById('themeToggleBtn');
+const themeIcon = document.getElementById('themeIcon');
+const themeLabel = document.getElementById('themeLabel');
+
+function applyTheme(theme, save = true){
+  if(theme === 'dark'){
+    document.documentElement.setAttribute('data-theme', 'dark');
+    if(themeIcon) themeIcon.textContent = '☀️';
+    if(themeLabel) themeLabel.textContent = 'နေ့ခင်း';
+  } else {
+    document.documentElement.removeAttribute('data-theme');
+    if(themeIcon) themeIcon.textContent = '🌙';
+    if(themeLabel) themeLabel.textContent = 'ညချမ်း';
+  }
+  if(save){
+    try { localStorage.setItem('formama_theme', theme); } catch(e){}
+  }
+}
+
+// Initial theme check
+let savedTheme = 'light';
+try {
+  savedTheme = localStorage.getItem('formama_theme') || 'light';
+} catch(e){}
+applyTheme(savedTheme, false);
+
+if(themeToggleBtn){
+  themeToggleBtn.onclick = ()=>{
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    const nextTheme = isDark ? 'light' : 'dark';
+    applyTheme(nextTheme, true);
+    triggerSparkles(themeToggleBtn, 14);
+  };
+}
+
+/* ===================================================
+   NEW FEATURE 2: LOVE MILESTONES 🏆💚
+   =================================================== */
+function renderMilestones(){
+  const grid = document.getElementById('milestonesGrid');
+  if(!grid) return;
+  const now = Date.now();
+  const diffDays = Math.floor(Math.max(0, now - ANNIVERSARY.getTime()) / 86400000);
+
+  const milestones = [
+    {
+      badge: "💫",
+      title: "ပထမဆုံး စတွေ့ခဲ့သောနေ့",
+      desc: "၁၁.၈.၂၀၂၆ (အင်္ဂါနေ့) — ကျောင်းသွားရင်း မမအပြုံးကို စတင်ငေးမောခဲ့ရသည့် အမှတ်တရနေ့လေး",
+      status: "အောင်မြင်စွာ ဖြတ်သန်းခဲ့ပြီး ✨",
+      active: true
+    },
+    {
+      badge: "💖",
+      title: "မောင်တို့ရဲ့ Anni Date",
+      desc: "၂.၁၀.၂၀၂၆ — နှစ်ယောက်သား ချစ်ခြင်းတွေ စတင်ထပ်တူကျခဲ့သည့် မောင့်ဘဝရဲ့ အဖိုးတန်ဆုံးနေ့",
+      status: "တန်ဖိုးအရှိဆုံးနေ့ 💖",
+      active: true
+    },
+    {
+      badge: "🌿",
+      title: "ရက် ၁၀၀ ပြည့် အမှတ်တရ",
+      desc: "မေတ္တာတွေ တစ်နေ့ထက်တစ်နေ့ ပိုတိုးပွားလာဆဲ ခရီးစဉ် (ယခု " + diffDays + " ရက် ရောက်ရှိ)",
+      status: diffDays >= 100 ? "ပြည့်မြောက်ခဲ့ပြီ 🎉" : "မကြာမီ ရောက်ရှိမည် ⏳",
+      active: diffDays >= 100
+    },
+    {
+      badge: "✨",
+      title: "၆ လပြည့် ရွှေရောင်ခရီးစဉ်",
+      desc: "ဘဝရဲ့ အေးအတူ ပူအမျှ အခြေအနေတိုင်းမှာ လက်တွဲမဖြုတ်ဘဲ အတူရှိသွားမည့် ကတိသစ္စာ",
+      status: diffDays >= 180 ? "အောင်မြင်စွာ ရောက်ရှိ 🏆" : "အမြဲတမ်း အတူတူ 🌿",
+      active: diffDays >= 180
+    },
+    {
+      badge: "💍",
+      title: "၁ နှစ်ပြည့် မင်္ဂလာနှစ်ပတ်လည်",
+      desc: "မမနဲ့ မောင် ထာဝရ လက်တွဲသွားမယ့် ဘဝတစ်ခုလုံးအတွက် မေတ္တာခရီးစဉ်",
+      status: diffDays >= 365 ? "ဂုဏ်ပြုမှတ်တမ်း 💐" : "ထာဝရအတွက် ပန်းတိုင် 🎯",
+      active: diffDays >= 365
+    },
+    {
+      badge: "🌟",
+      title: "ထာဝရ နှင့် အမြဲတမ်း",
+      desc: "အချိန်တွေ ဘယ်လောက်ကြာပါစေ မမဟာ မောင့်ရဲ့ တစ်ဦးတည်းသော အချစ်ဦးနဲ့ အချစ်ဆုံးပါ",
+      status: "ထာဝရ ကတိသစ္စာ 💚",
+      active: true
+    }
+  ];
+
+  grid.innerHTML = milestones.map(m =>
+    '<div class="milestone-card">' +
+      '<span class="milestone-badge">' + m.badge + '</span>' +
+      '<h3 class="milestone-title">' + esc(m.title) + '</h3>' +
+      '<p class="milestone-desc">' + esc(m.desc) + '</p>' +
+      '<span class="milestone-status' + (m.active ? ' active' : '') + '">' + esc(m.status) + '</span>' +
+    '</div>'
+  ).join('');
+}
+
+/* ===================================================
+   NEW FEATURE 4: FLOATING LOVE SHOWER & SPARKLES
+   =================================================== */
+function triggerSparkles(sourceEl, count = 18){
+  const rect = sourceEl ? sourceEl.getBoundingClientRect() : { left: window.innerWidth / 2, top: window.innerHeight / 2, width: 0, height: 0 };
+  const originX = rect.left + rect.width / 2;
+  const originY = rect.top + rect.height / 2;
+  const icons = ['💚', '✨', '💖', '🌿', '🍃', '🌸', '💫', '🤍'];
+
+  for(let i = 0; i < count; i++){
+    const p = document.createElement('div');
+    p.className = 'sparkle-particle';
+    p.textContent = icons[Math.floor(Math.random() * icons.length)];
+    p.style.left = originX + 'px';
+    p.style.top = originY + 'px';
+
+    const angle = Math.random() * Math.PI * 2;
+    const distance = 60 + Math.random() * 150;
+    const tx = Math.cos(angle) * distance;
+    const ty = Math.sin(angle) * distance - (40 + Math.random() * 80);
+
+    p.style.setProperty('--tx', tx + 'px');
+    p.style.setProperty('--ty', ty + 'px');
+    p.style.fontSize = (16 + Math.random() * 18) + 'px';
+
+    document.body.appendChild(p);
+    setTimeout(() => p.remove(), 1600);
+  }
+}
+
+const heartShowerBtn = document.getElementById('heartShowerBtn');
+if(heartShowerBtn){
+  heartShowerBtn.onclick = ()=>{
+    triggerSparkles(heartShowerBtn, 28);
+  };
+}
+
+// Initial milestone render
+renderMilestones();
+
+

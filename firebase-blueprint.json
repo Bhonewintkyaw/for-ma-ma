@@ -1,0 +1,56 @@
+{
+  "entities": {
+    "Photo": {
+      "title": "Photo",
+      "description": "User uploaded photos in the gallery",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique ID" },
+        "src": { "type": "string", "description": "Image data URL or image link", "maxLength": 800000 },
+        "cap": { "type": "string", "description": "Photo caption", "maxLength": 200 },
+        "uploadedAt": { "type": "string", "description": "ISO timestamp of upload", "maxLength": 100 },
+        "order": { "type": "number", "description": "Display sort order" }
+      },
+      "required": ["src", "cap", "uploadedAt"]
+    },
+    "LoveLetter": {
+      "title": "LoveLetter",
+      "description": "Love letters and messages",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Letter ID" },
+        "title": { "type": "string", "description": "Title of the letter", "maxLength": 100 },
+        "msg": { "type": "string", "description": "Letter body text", "maxLength": 3000 },
+        "date": { "type": "string", "description": "Display date or subtitle", "maxLength": 100 },
+        "createdAt": { "type": "string", "description": "Creation timestamp", "maxLength": 100 }
+      },
+      "required": ["title", "msg", "date"]
+    },
+    "LoveWish": {
+      "title": "LoveWish",
+      "description": "Love wishes and notes jar",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Note ID" },
+        "sender": { "type": "string", "description": "Sender name", "maxLength": 50 },
+        "text": { "type": "string", "description": "Wish message", "maxLength": 500 },
+        "createdAt": { "type": "string", "description": "Creation timestamp", "maxLength": 100 }
+      },
+      "required": ["sender", "text", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/photos/{photoId}": {
+      "schema": { "$ref": "#/entities/Photo" },
+      "description": "Collection of gallery photos"
+    },
+    "/letters/{letterId}": {
+      "schema": { "$ref": "#/entities/LoveLetter" },
+      "description": "Collection of custom love letters"
+    },
+    "/wishes/{wishId}": {
+      "schema": { "$ref": "#/entities/LoveWish" },
+      "description": "Collection of love notes and wishes"
+    }
+  }
+}
