@@ -504,28 +504,91 @@ const floatMusicBtn = document.getElementById('floatMusicToggleBtn');
 if(floatMusicBtn) floatMusicBtn.onclick = toggleMusic;
 ['pointerdown','keydown','touchend'].forEach(ev=>document.addEventListener(ev, markGesture, {once:true}));
 
-/* ---------- Nav (mobile drawer toggle + auto-close) ---------- */
+/* ---------- Page-per-Tab Navigation & Mobile Drawer ---------- */
 const hamburgerBtn = document.getElementById('hamburger');
 const navLinksEl = document.getElementById('navLinks');
+const pageSections = Array.from(document.querySelectorAll('[data-page]'));
+const PAGE_IDS = pageSections.map(el => el.dataset.page);
+
 function closeMobileNav(){
   if(navLinksEl) navLinksEl.classList.remove('open');
   if(hamburgerBtn) hamburgerBtn.setAttribute('aria-expanded', 'false');
 }
+
+function getPageFromHash(rawHash){
+  const cleaned = String(rawHash || '').replace(/^#/, '').trim();
+  return PAGE_IDS.includes(cleaned) ? cleaned : 'home';
+}
+
+function navigateTo(pageId, { updateHash = true, scrollTop = true } = {}){
+  const targetId = PAGE_IDS.includes(pageId) ? pageId : 'home';
+
+  pageSections.forEach(sec => {
+    const isMatch = sec.dataset.page === targetId;
+    sec.classList.toggle('page-active', isMatch);
+    sec.hidden = !isMatch;
+  });
+
+  if(navLinksEl){
+    navLinksEl.querySelectorAll('a[href^="#"]').forEach(link => {
+      const linkPage = link.getAttribute('href').slice(1);
+      const isActive = linkPage === targetId;
+      link.classList.toggle('active', isActive);
+      if(isActive) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
+    });
+  }
+
+  closeMobileNav();
+
+  if(updateHash){
+    const targetHash = '#' + targetId;
+    if(window.location.hash !== targetHash){
+      try {
+        history.pushState(null, '', targetHash);
+      } catch(e){
+        window.location.hash = targetHash;
+      }
+    }
+  }
+
+  if(scrollTop){
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }
+}
+
+document.querySelectorAll('.nav-links a[href^="#"], .logo[href^="#"], .hero-btns a[href^="#"]').forEach(link => {
+  link.addEventListener('click', (e) => {
+    const href = link.getAttribute('href');
+    if(!href || !href.startsWith('#')) return;
+    const pageId = href.slice(1);
+    if(!PAGE_IDS.includes(pageId)) return;
+    e.preventDefault();
+    navigateTo(pageId, { updateHash: true, scrollTop: true });
+  });
+});
+
+window.addEventListener('hashchange', () => {
+  navigateTo(getPageFromHash(window.location.hash), { updateHash: false, scrollTop: true });
+});
+window.addEventListener('popstate', () => {
+  navigateTo(getPageFromHash(window.location.hash), { updateHash: false, scrollTop: true });
+});
+
 if(hamburgerBtn && navLinksEl){
   hamburgerBtn.onclick = (e)=>{
     e.stopPropagation();
     const isOpen = navLinksEl.classList.toggle('open');
     hamburgerBtn.setAttribute('aria-expanded', String(isOpen));
   };
-  navLinksEl.querySelectorAll('a').forEach(link=>{
-    link.addEventListener('click', closeMobileNav);
-  });
   document.addEventListener('click', (e)=>{
     if(navLinksEl.classList.contains('open') && !navLinksEl.contains(e.target) && !hamburgerBtn.contains(e.target)){
       closeMobileNav();
     }
   });
 }
+
+navigateTo(getPageFromHash(window.location.hash), { updateHash: false, scrollTop: false });
 
 /* ---------- Floating hearts ---------- */
 const heartsBg = document.getElementById('heartsBg');

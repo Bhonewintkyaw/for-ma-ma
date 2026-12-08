@@ -9,13 +9,14 @@
 <title>မမအတွက် 💚</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Poppins:wght@300;400;500;600&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=5">
 <style>
-/* Prevent flash of unstyled modals before stylesheet finishes */
+/* Prevent flash of unstyled modals and inactive pages before stylesheet finishes */
 #lightbox:not(.open),
 #letterModal:not(.open),
 #captionModal:not(.open),
-#confirmModal:not(.open) {
+#confirmModal:not(.open),
+.app-page:not(.page-active) {
   display: none;
 }
 </style>
@@ -28,9 +29,9 @@
 <!-- NAV -->
 <nav class="nav">
   <div class="nav-inner">
-    <span class="logo">မမအတွက် 💚</span>
+    <a href="#home" class="logo" data-route="home">မမအတွက် 💚</a>
     <div class="nav-links" id="navLinks">
-      <a href="#home" data-i18n="nav.home">Home</a>
+      <a href="#home" class="active" aria-current="page" data-i18n="nav.home">Home</a>
       <a href="#letters" data-i18n="nav.letters">Letters</a>
       <a href="#gallery" data-i18n="nav.photos">Photos</a>
       <a href="#milestones">မိုင်တိုင်များ 🏆</a>
@@ -49,8 +50,9 @@
   </div>
 </nav>
 
+<main class="pages-shell" id="pagesShell">
 <!-- HERO -->
-<section id="home" class="hero">
+<section id="home" class="hero app-page page-active" data-page="home">
   <div class="hero-content">
     <p class="eyebrow" data-i18n="hero.eyebrow">အလှပဆုံးသော ဖြစ်တည်မှုလေးအတွက်</p>
     <h1 class="hero-title">
@@ -89,7 +91,7 @@
 <!-- Names, date & music now live in the #settings section below -->
 
 <!-- LETTERS / LOVE TEXTS -->
-<section id="letters" class="section">
+<section id="letters" class="section app-page" data-page="letters" hidden>
   <div class="section-head">
     <span class="tag" data-i18n="letters.tag">မေတ္တာစာများ</span>
     <h2 data-i18n="letters.title">Words from my heart to yours</h2>
@@ -99,10 +101,21 @@
   <div class="letters-grid" id="lettersGrid">
     <!-- Cards injected by JS -->
   </div>
+
+  <!-- FINAL LETTER -->
+  <div class="final-letter final-letter-wrap">
+    <div class="letter-paper">
+      <h2 data-i18n="final.title">မမ သို့</h2>
+      <p id="finalLetterText" data-i18n="final.body">ဒီ website လေးက မမ အတွက် အထူးသဖြင့် လုပ်ပေးထားတာပါ မမ။
+နေ့ရက်တိုင်းမှာ အတူရှိနေပေးလို့ မမ ကို မောင် အရမ်း ကျေးဇူးတင်မိပါတယ်။
+ဒီနေ့လေးက မောင်တို့ရဲ့ စပါယ်ရှယ်နေ့လေးဆိုတော့ မမ ကို ပျော်ရွှင်စေချင်တယ်။ ဒီနေ့မှ မဟုတ်ပါဘူး ၊ အမြဲတမ်းပဲ ပျော်ရွှင်စေချင်တယ်၊ ဘဝရဲ့ အေးအတူ ပူအမျှ အခြေအနေတိုင်းမှာ လက်တွဲမဖြုတ်ဘဲ အတူရှိသွားကြရအောင်နော် မောင့်ရဲ့ မမ အချစ်ကလေး ပူတူးတူးလေး ၊ သိပ်ချစ်တယ်ကွယ်။</p>
+      <p class="sign">— <span id="signName">မောင်</span> 💚</p>
+    </div>
+  </div>
 </section>
 
 <!-- GALLERY -->
-<section id="gallery" class="section alt">
+<section id="gallery" class="section alt app-page" data-page="gallery" hidden>
   <div class="section-head">
     <span class="tag" data-i18n="gallery.tag">မမ ရဲ့ ပုံရိပ်များ</span>
     <h2 data-i18n="gallery.title">Your beautiful moments</h2>
@@ -125,7 +138,7 @@
 </section>
 
 <!-- STORY TIMELINE -->
-<section id="story" class="section">
+<section id="story" class="section app-page" data-page="story" hidden>
   <div class="section-head">
     <span class="tag" data-i18n="story.tag">မမ နဲ့ မောင့် ရဲ့ ဇာတ်လမ်း</span>
     <h2 data-i18n="story.title">မမနဲ့ မောင် ရဲ့ ချစ်ခြင်းခရီး</h2>
@@ -137,7 +150,7 @@
 </section>
 
 <!-- REASONS -->
-<section id="reasons" class="section alt">
+<section id="reasons" class="section alt app-page" data-page="reasons" hidden>
   <div class="section-head">
     <span class="tag" data-i18n="reasons.tag">100 Reasons</span>
     <h2 data-i18n="reasons.title">Why I love you</h2>
@@ -153,7 +166,7 @@
 </section>
 
 <!-- LOVE MILESTONES (New Feature) -->
-<section id="milestones" class="section">
+<section id="milestones" class="section app-page" data-page="milestones" hidden>
   <div class="section-head">
     <span class="tag">အမှတ်တရ မိုင်တိုင်များ 🏆</span>
     <h2>မောင်နဲ့ မမ ရဲ့ ချစ်ခြင်းခရီး မှတ်တမ်း</h2>
@@ -165,7 +178,7 @@
 </section>
 
 <!-- WISHES & LOVE NOTES JAR (New Feature) -->
-<section id="wishes" class="section alt">
+<section id="wishes" class="section alt app-page" data-page="wishes" hidden>
   <div class="section-head">
     <span class="tag">ဆုတောင်းလွှာနှင့် အမှတ်တရများ 🌿</span>
     <h2>မမဆီသို့ မေတ္တာဆုတောင်း မှတ်စုလွှာ</h2>
@@ -187,19 +200,8 @@
   </div>
 </section>
 
-<!-- FINAL LETTER -->
-<section class="section final-letter">
-  <div class="letter-paper">
-    <h2 data-i18n="final.title">မမ သို့</h2>
-    <p id="finalLetterText" data-i18n="final.body">ဒီ website လေးက မမ အတွက် အထူးသဖြင့် လုပ်ပေးထားတာပါ မမ။
-နေ့ရက်တိုင်းမှာ အတူရှိနေပေးလို့ မမ ကို မောင် အရမ်း ကျေးဇူးတင်မိပါတယ်။
-ဒီနေ့လေးက မောင်တို့ရဲ့ စပါယ်ရှယ်နေ့လေးဆိုတော့ မမ ကို ပျော်ရွှင်စေချင်တယ်။ ဒီနေ့မှ မဟုတ်ပါဘူး ၊ အမြဲတမ်းပဲ ပျော်ရွှင်စေချင်တယ်၊ ဘဝရဲ့ အေးအတူ ပူအမျှ အခြေအနေတိုင်းမှာ လက်တွဲမဖြုတ်ဘဲ အတူရှိသွားကြရအောင်နော် မောင့်ရဲ့ မမ အချစ်ကလေး ပူတူးတူးလေး ၊ သိပ်ချစ်တယ်ကွယ်။</p>
-    <p class="sign">— <span id="signName">မောင်</span> 💚</p>
-  </div>
-</section>
-
 <!-- SETTINGS -->
-<section id="settings" class="section">
+<section id="settings" class="section app-page" data-page="settings" hidden>
   <div class="section-head">
     <span class="tag" data-i18n="settings.tag">Settings</span>
     <h2 data-i18n="settings.title">Site settings</h2>
@@ -211,6 +213,7 @@
     <button id="playMusicBtn" class="btn btn-ghost" data-i18n="hero.play">🎵 Play Our Song</button>
   </div>
 </section>
+</main>
 
 <footer>
   <p><span data-i18n="footer.made">Made with 💚 just for</span> <span id="footerName">her</span> • <span id="footerDate"></span></p>
@@ -322,6 +325,6 @@
 
 <div id="ytPlayer" aria-hidden="true"></div>
 
-<script type="module" src="script.js"></script>
+<script type="module" src="script.js?v=5"></script>
 </body>
 </html>
