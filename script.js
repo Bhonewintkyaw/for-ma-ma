@@ -223,7 +223,14 @@ if(letterModalNext) letterModalNext.onclick = ()=> showLetter(currentLetterIdx +
 
 /* ---------- Gallery & Lightbox with Arrows & Delete ---------- */
 let currentPhotoIdx = 0;
+let lbZoom = 1;
+let lbPanX = 0;
+let lbPanY = 0;
+const LB_MIN_ZOOM = 1;
+const LB_MAX_ZOOM = 4;
+
 const lb = document.getElementById('lightbox');
+const lbStage = document.getElementById('lbStage');
 const lbImg = document.getElementById('lbImg');
 const lbCap = document.getElementById('lbCap');
 const lbCounter = document.getElementById('lbCounter');
@@ -231,6 +238,113 @@ const lbPrev = document.getElementById('lbPrev');
 const lbNext = document.getElementById('lbNext');
 const lbClose = document.getElementById('lbClose');
 const lbDeleteBtn = document.getElementById('lbDeleteBtn');
+const lbZoomInBtn = document.getElementById('lbZoomIn');
+const lbZoomOutBtn = document.getElementById('lbZoomOut');
+const lbZoomResetBtn = document.getElementById('lbZoomReset');
+const lbFullscreenBtn = document.getElementById('lbFullscreenBtn');
+
+function clampPan(x, y, zoom){
+  if(!lbStage || !lbImg || zoom <= 1) return { x: 0, y: 0 };
+  const rect = lbImg.getBoundingClientRect();
+  const stageRect = lbStage.getBoundingClientRect();
+  const baseW = rect.width / zoom;
+  const baseH = rect.height / zoom;
+  const maxX = Math.max(0, (baseW * zoom - stageRect.width) / 2 + 40);
+  const maxY = Math.max(0, (baseH * zoom - stageRect.height) / 2 + 40);
+  return {
+    x: Math.max(-maxX, Math.min(maxX, x)),
+    y: Math.max(-maxY, Math.min(maxY, y))
+  };
+}
+
+function applyZoomTransform(){
+  if(lbZoom <= 1){
+    lbPanX = 0;
+    lbPanY = 0;
+  } else {
+    const clamped = clampPan(lbPanX, lbPanY, lbZoom);
+    lbPanX = clamped.x;
+    lbPanY = clamped.y;
+  }
+
+  if(lbImg){
+    lbImg.style.transform = lbZoom === 1
+      ? ''
+      : 'translate3d(' + lbPanX.toFixed(1) + 'px, ' + lbPanY.toFixed(1) + 'px, 0) scale(' + lbZoom.toFixed(2) + ')';
+  }
+  if(lbStage){
+    lbStage.classList.toggle('is-zoomed', lbZoom > 1.01);
+  }
+  if(lbZoomResetBtn){
+    lbZoomResetBtn.textContent = Math.round(lbZoom * 100) + '%';
+  }
+  if(lbZoomOutBtn) lbZoomOutBtn.disabled = lbZoom <= LB_MIN_ZOOM + 0.01;
+  if(lbZoomInBtn) lbZoomInBtn.disabled = lbZoom >= LB_MAX_ZOOM - 0.01;
+}
+
+function setZoom(nextZoom){
+  lbZoom = Math.max(LB_MIN_ZOOM, Math.min(LB_MAX_ZOOM, Number(nextZoom) || 1));
+  applyZoomTransform();
+}
+
+function resetZoom(){
+  lbZoom = 1;
+  lbPanX = 0;
+  lbPanY = 0;
+  applyZoomTransform();
+}
+
+function isLightboxFullscreen(){
+  return Boolean((lb && document.fullscreenElement === lb) || (lb && lb.classList.contains('lb-fullscreen')));
+}
+
+function syncFullscreenUI(){
+  const active = isLightboxFullscreen();
+  if(lbFullscreenBtn){
+    lbFullscreenBtn.classList.toggle('active', active);
+    lbFullscreenBtn.setAttribute('aria-pressed', String(active));
+    const iconEl = lbFullscreenBtn.querySelector('.lb-fs-icon');
+    const labelEl = lbFullscreenBtn.querySelector('.lb-fs-label');
+    if(iconEl) iconEl.textContent = active ? '🗗' : '⛶';
+    if(labelEl) labelEl.textContent = active ? 'ပုံမှန်ပြန်ထားမည်' : 'Full Screen';
+  }
+  setTimeout(applyZoomTransform, 60);
+}
+
+async function enterFullscreen(){
+  if(!lb) return;
+  lb.classList.add('lb-fullscreen');
+  if(lb.requestFullscreen){
+    try {
+      await lb.requestFullscreen();
+    } catch(e) {
+      // Fallback CSS fullscreen (.lb-fullscreen) stays active when native API is blocked
+    }
+  }
+  syncFullscreenUI();
+}
+
+async function exitFullscreen(){
+  if(lb) lb.classList.remove('lb-fullscreen');
+  if(document.fullscreenElement){
+    try {
+      await document.exitFullscreen();
+    } catch(e) {}
+  }
+  syncFullscreenUI();
+}
+
+function toggleFullscreen(){
+  if(isLightboxFullscreen()) exitFullscreen();
+  else enterFullscreen();
+}
+
+document.addEventListener('fullscreenchange', () => {
+  if(!document.fullscreenElement && lb && !lb.classList.contains('open')){
+    lb.classList.remove('lb-fullscreen');
+  }
+  syncFullscreenUI();
+});
 
 // Default initial embedded photos
 const DEFAULT_PHOTOS = PHOTOS.map((p, idx) => ({
@@ -258,23 +372,31 @@ function showPhoto(i){
   if(i < 0) i = allPhotos.length - 1;
   if(i >= allPhotos.length) i = 0;
   currentPhotoIdx = i;
+  resetZoom();
   if(lbImg) lbImg.src = allPhotos[i].src;
   if(lbCap) lbCap.textContent = allPhotos[i].cap || '';
   if(lbCounter) lbCounter.textContent = (currentPhotoIdx + 1) + ' / ' + allPhotos.length;
 }
 
-function openLightbox(i){
+function openLightbox(i, { fullscreen = false } = {}){
   if(!allPhotos[i]) return;
   showPhoto(i);
   if(lb){
     lb.classList.add('open');
     document.body.classList.add('modal-open');
+    if(fullscreen) enterFullscreen();
+    else syncFullscreenUI();
   }
 }
 
 function closeLightbox(){
+  resetZoom();
+  if(isLightboxFullscreen()){
+    exitFullscreen();
+  }
   if(lb){
     lb.classList.remove('open');
+    lb.classList.remove('lb-fullscreen');
     document.body.classList.remove('modal-open');
   }
 }
@@ -282,6 +404,11 @@ function closeLightbox(){
 async function confirmDeletePhoto(photoId){
   const p = allPhotos.find(item => item.id === photoId);
   if(!p) return;
+
+  // Ensure native fullscreen layer doesn't hide sibling confirmation modal
+  if(document.fullscreenElement){
+    await exitFullscreen();
+  }
 
   const confirmed = await openConfirmModal({
     title: "ဓာတ်ပုံ ဖျက်မလား?",
@@ -334,12 +461,20 @@ function renderGallery(){
     '<div class="g-photo" data-i="' + i + '" data-id="' + esc(p.id) + '">' +
       '<img src="' + p.src + '" alt="' + esc(p.cap) + '" loading="lazy" onerror="this.closest(\'.g-photo\').style.display=\'none\'">' +
       '<div class="cap">' + esc(p.cap) + '</div>' +
+      '<button class="photo-expand-icon" data-i="' + i + '" title="Full Screen ဖြင့် အကျယ်ချဲ့ကြည့်မည်" aria-label="View full screen">⛶</button>' +
       '<button class="photo-del-icon" data-id="' + esc(p.id) + '" title="ဒီပုံကို ဖျက်မည်" aria-label="Delete photo">🗑️</button>' +
     '</div>'
   ).join('');
 
   grid.querySelectorAll('.g-photo').forEach(el=>{
     el.onclick = ()=> openLightbox(parseInt(el.dataset.i, 10));
+  });
+
+  grid.querySelectorAll('.photo-expand-icon').forEach(btn=>{
+    btn.onclick = (e)=>{
+      e.stopPropagation();
+      openLightbox(parseInt(btn.dataset.i, 10), { fullscreen: true });
+    };
   });
 
   grid.querySelectorAll('.photo-del-icon').forEach(btn=>{
@@ -354,7 +489,7 @@ function renderGallery(){
   const heroImg = document.getElementById('heroImg');
   if(heroImg){
     heroImg.style.cursor = 'pointer';
-    heroImg.title = 'ကြည့်ရှုရန် တို့ပါ 📸';
+    heroImg.title = 'Full Screen ကြည့်ရှုရန် တို့ပါ 📸';
     heroImg.onclick = ()=> openLightbox(0);
   }
 }
@@ -362,6 +497,11 @@ function renderGallery(){
 if(lbClose) lbClose.onclick = closeLightbox;
 if(lbPrev) lbPrev.onclick = (e)=>{ e.stopPropagation(); showPhoto(currentPhotoIdx - 1); };
 if(lbNext) lbNext.onclick = (e)=>{ e.stopPropagation(); showPhoto(currentPhotoIdx + 1); };
+if(lbZoomInBtn) lbZoomInBtn.onclick = (e)=>{ e.stopPropagation(); setZoom(lbZoom + 0.5); };
+if(lbZoomOutBtn) lbZoomOutBtn.onclick = (e)=>{ e.stopPropagation(); setZoom(lbZoom - 0.5); };
+if(lbZoomResetBtn) lbZoomResetBtn.onclick = (e)=>{ e.stopPropagation(); resetZoom(); };
+if(lbFullscreenBtn) lbFullscreenBtn.onclick = (e)=>{ e.stopPropagation(); toggleFullscreen(); };
+
 if(lbDeleteBtn) {
   lbDeleteBtn.onclick = (e)=>{
     e.stopPropagation();
@@ -376,13 +516,129 @@ if(lb){
   };
 }
 
+// Mouse wheel zoom, double-click zoom toggle, drag-to-pan, and pinch-to-zoom
+if(lbImg && lbStage){
+  let isDragging = false;
+  let dragMoved = false;
+  let dragStartX = 0;
+  let dragStartY = 0;
+  let panStartX = 0;
+  let panStartY = 0;
+
+  lbStage.addEventListener('wheel', (e)=>{
+    if(!lb?.classList.contains('open')) return;
+    e.preventDefault();
+    const delta = e.deltaY < 0 ? 0.35 : -0.35;
+    setZoom(lbZoom + delta);
+  }, { passive: false });
+
+  lbImg.addEventListener('pointerdown', (e)=>{
+    if(lbZoom <= 1.01 || e.pointerType === 'touch') return;
+    e.preventDefault();
+    isDragging = true;
+    dragMoved = false;
+    dragStartX = e.clientX;
+    dragStartY = e.clientY;
+    panStartX = lbPanX;
+    panStartY = lbPanY;
+    lbStage.classList.add('is-dragging');
+    try { lbImg.setPointerCapture(e.pointerId); } catch(err){}
+  });
+
+  lbImg.addEventListener('pointermove', (e)=>{
+    if(!isDragging) return;
+    const dx = e.clientX - dragStartX;
+    const dy = e.clientY - dragStartY;
+    if(Math.abs(dx) > 3 || Math.abs(dy) > 3) dragMoved = true;
+    const clamped = clampPan(panStartX + dx, panStartY + dy, lbZoom);
+    lbPanX = clamped.x;
+    lbPanY = clamped.y;
+    applyZoomTransform();
+  });
+
+  const endDrag = ()=>{
+    if(!isDragging) return;
+    isDragging = false;
+    lbStage.classList.remove('is-dragging');
+  };
+  lbImg.addEventListener('pointerup', endDrag);
+  lbImg.addEventListener('pointercancel', endDrag);
+
+  lbImg.addEventListener('click', (e)=>{
+    e.stopPropagation();
+    if(dragMoved){ dragMoved = false; return; }
+    if(lbZoom <= 1.01) setZoom(2);
+    else resetZoom();
+  });
+
+  // Touch pinch-to-zoom & single-finger pan when zoomed
+  let pinchStartDist = 0;
+  let pinchStartZoom = 1;
+  let touchPanActive = false;
+  let touchStartX = 0;
+  let touchStartY = 0;
+  let touchOriginPanX = 0;
+  let touchOriginPanY = 0;
+
+  lbStage.addEventListener('touchstart', (e)=>{
+    if(e.touches.length === 2){
+      touchPanActive = false;
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      pinchStartDist = Math.hypot(dx, dy);
+      pinchStartZoom = lbZoom;
+    } else if(e.touches.length === 1 && lbZoom > 1.01){
+      touchPanActive = true;
+      touchStartX = e.touches[0].clientX;
+      touchStartY = e.touches[0].clientY;
+      touchOriginPanX = lbPanX;
+      touchOriginPanY = lbPanY;
+      lbStage.classList.add('is-dragging');
+    }
+  }, { passive: true });
+
+  lbStage.addEventListener('touchmove', (e)=>{
+    if(e.touches.length === 2 && pinchStartDist > 0){
+      e.preventDefault();
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      const dist = Math.hypot(dx, dy);
+      setZoom(pinchStartZoom * (dist / pinchStartDist));
+    } else if(e.touches.length === 1 && touchPanActive && lbZoom > 1.01){
+      e.preventDefault();
+      const dx = e.touches[0].clientX - touchStartX;
+      const dy = e.touches[0].clientY - touchStartY;
+      const clamped = clampPan(touchOriginPanX + dx, touchOriginPanY + dy, lbZoom);
+      lbPanX = clamped.x;
+      lbPanY = clamped.y;
+      applyZoomTransform();
+    }
+  }, { passive: false });
+
+  lbStage.addEventListener('touchend', (e)=>{
+    if(e.touches.length < 2) pinchStartDist = 0;
+    if(e.touches.length === 0){
+      touchPanActive = false;
+      lbStage.classList.remove('is-dragging');
+    }
+  }, { passive: true });
+}
+
 /* Keyboard navigation & Gestures */
 document.addEventListener('keydown', e=>{
   if(document.getElementById('confirmModal')?.classList.contains('open') || document.getElementById('captionModal')?.classList.contains('open')) return;
   if(lb && lb.classList.contains('open')){
     if(e.key === 'ArrowLeft') showPhoto(currentPhotoIdx - 1);
     else if(e.key === 'ArrowRight') showPhoto(currentPhotoIdx + 1);
-    else if(e.key === 'Escape') closeLightbox();
+    else if(e.key === '+' || e.key === '='){ e.preventDefault(); setZoom(lbZoom + 0.5); }
+    else if(e.key === '-' || e.key === '_'){ e.preventDefault(); setZoom(lbZoom - 0.5); }
+    else if(e.key === '0'){ e.preventDefault(); resetZoom(); }
+    else if(e.key === 'f' || e.key === 'F'){ e.preventDefault(); toggleFullscreen(); }
+    else if(e.key === 'Escape'){
+      if(lbZoom > 1.01) resetZoom();
+      else if(lb.classList.contains('lb-fullscreen')) exitFullscreen();
+      else closeLightbox();
+    }
   } else if(letterModal && letterModal.classList.contains('open')){
     if(e.key === 'ArrowLeft') showLetter(currentLetterIdx - 1);
     else if(e.key === 'ArrowRight') showLetter(currentLetterIdx + 1);
@@ -390,7 +646,7 @@ document.addEventListener('keydown', e=>{
   }
 });
 
-function addSwipeSupport(el, onLeft, onRight){
+function addSwipeSupport(el, onLeft, onRight, shouldIgnore){
   if(!el) return;
   let startX = 0, startY = 0;
   el.addEventListener('touchstart', e=>{
@@ -400,6 +656,7 @@ function addSwipeSupport(el, onLeft, onRight){
     }
   }, {passive:true});
   el.addEventListener('touchend', e=>{
+    if(shouldIgnore && shouldIgnore()) return;
     if(e.changedTouches.length === 1){
       const diffX = e.changedTouches[0].clientX - startX;
       const diffY = e.changedTouches[0].clientY - startY;
@@ -411,7 +668,7 @@ function addSwipeSupport(el, onLeft, onRight){
   }, {passive:true});
 }
 
-addSwipeSupport(lb, ()=> showPhoto(currentPhotoIdx + 1), ()=> showPhoto(currentPhotoIdx - 1));
+addSwipeSupport(lb, ()=> showPhoto(currentPhotoIdx + 1), ()=> showPhoto(currentPhotoIdx - 1), ()=> lbZoom > 1.01);
 addSwipeSupport(letterModal, ()=> showLetter(currentLetterIdx + 1), ()=> showLetter(currentLetterIdx - 1));
 
 /* ---------- Reasons shuffle ---------- */

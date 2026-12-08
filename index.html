@@ -9,7 +9,7 @@
 <title>မမအတွက် 💚</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Poppins:wght@300;400;500;600&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 <style>
 /* Prevent flash of unstyled modals and inactive pages before stylesheet finishes */
 #lightbox:not(.open),
@@ -134,7 +134,7 @@
   <div class="gallery-grid" id="galleryGrid">
     <!-- photos injected by JS -->
   </div>
-  <p class="hint">💡 ဓာတ်ပုံကို နှိပ်၍ အကြီးကြည့်ရှုနိုင်ပြီး Delete ခလုတ် (🗑️) ဖြင့်လည်း ပုံကို ပြန်လည်ဖျက်ပစ်နိုင်ပါသည်</p>
+  <p class="hint">💡 ဓာတ်ပုံကို နှိပ်၍ Full Screen / အကျယ်ချဲ့ ကြည့်ရှုနိုင်ပြီး Delete ခလုတ် (🗑️) ဖြင့်လည်း ပုံကို ပြန်လည်ဖျက်ပစ်နိုင်ပါသည်</p>
 </section>
 
 <!-- STORY TIMELINE -->
@@ -220,21 +220,35 @@
   <p class="small" data-i18n="footer.offline">Made with love, for us.</p>
 </footer>
 
-<!-- LIGHTBOX WITH NAVIGATION ARROWS -->
+<!-- LIGHTBOX WITH FULL SCREEN & ZOOM -->
 <div id="lightbox" class="lightbox" role="dialog" aria-modal="true" aria-label="Photo viewer">
-  <button id="lbClose" class="lb-btn lb-close" aria-label="Close photo">&times;</button>
-  <button id="lbPrev" class="lb-btn lb-nav lb-prev" aria-label="Previous photo">&#10094;</button>
+  <div class="lb-topbar">
+    <div class="lb-controls" role="toolbar" aria-label="Photo zoom and fullscreen controls">
+      <button id="lbZoomOut" class="lb-tool-btn" type="button" title="ချုံ့ကြည့်ရန် (-)" aria-label="Zoom out">−</button>
+      <button id="lbZoomReset" class="lb-tool-btn lb-zoom-readout" type="button" title="မူလအရွယ်အစား (0)" aria-label="Reset zoom">100%</button>
+      <button id="lbZoomIn" class="lb-tool-btn" type="button" title="အကျယ်ချဲ့ရန် (+)" aria-label="Zoom in">+</button>
+      <span class="lb-tool-sep" aria-hidden="true"></span>
+      <button id="lbFullscreenBtn" class="lb-tool-btn lb-fs-btn" type="button" title="Full Screen (F)" aria-label="Toggle full screen" aria-pressed="false">
+        <span class="lb-fs-icon" aria-hidden="true">⛶</span>
+        <span class="lb-fs-label">Full Screen</span>
+      </button>
+    </div>
+    <button id="lbClose" class="lb-btn lb-close" type="button" aria-label="Close photo">&times;</button>
+  </div>
+  <button id="lbPrev" class="lb-btn lb-nav lb-prev" type="button" aria-label="Previous photo">&#10094;</button>
   <div class="lb-content">
-    <img id="lbImg" src="" alt="photo">
+    <div class="lb-stage" id="lbStage">
+      <img id="lbImg" src="" alt="photo" draggable="false">
+    </div>
     <div class="lb-footer">
       <p id="lbCap"></p>
       <div class="lb-footer-actions">
         <span id="lbCounter" class="lb-counter"></span>
-        <button id="lbDeleteBtn" class="lb-delete-btn" title="ဒီပုံကို ဖျက်မည်">🗑️ ဖျက်မည်</button>
+        <button id="lbDeleteBtn" class="lb-delete-btn" type="button" title="ဒီပုံကို ဖျက်မည်">🗑️ ဖျက်မည်</button>
       </div>
     </div>
   </div>
-  <button id="lbNext" class="lb-btn lb-nav lb-next" aria-label="Next photo">&#10095;</button>
+  <button id="lbNext" class="lb-btn lb-nav lb-next" type="button" aria-label="Next photo">&#10095;</button>
 </div>
 
 <!-- DEDICATED LETTER READER POPUP BOX -->
@@ -325,6 +339,6 @@
 
 <div id="ytPlayer" aria-hidden="true"></div>
 
-<script type="module" src="script.js?v=5"></script>
+<script type="module" src="script.js?v=6"></script>
 </body>
 </html>
