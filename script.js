@@ -40,7 +40,7 @@ my: {
   "hero.days":"ရက်","hero.hours":"နာရီ","hero.mins":"မိနစ်",
   "hero.since":"မောင်နဲ့ မမ ရဲ့ Anni Date လေး","hero.lettersBtn":"မောင့်စာတွေ ဖတ်ကြည့်ပါ 💌","hero.photosBtn":"မမဓာတ်ပုံတွေ ကြည့်ပါ 📸",
   "hero.tapPhoto":"ဓာတ်ပုံထည့်ရန် တို့ပါ","hero.favPerson":"မောင့်အချစ်ဆုံး မမ",
-  "hero.customize":"✏️ နာမည်နှင့် ရက်စွဲ ပြင်ရန်","hero.play":"🎵 ကျွန်ုပ်တို့ သီချင်းဖွင့်ရန်","hero.pause":"⏸️ ခေတ္တရပ်ရန်",
+  "hero.customize":"✏️ နာမည်နှင့် ရက်စွဲ ပြင်ရန်","hero.play":"🎵 သိပ်သိပ်ချစ်ရတဲ့ နွဲ့တင်ရယ် ဖွင့်ရန်","hero.pause":"⏸️ ခေတ္တရပ်ရန်",
   "hero.pickDate":"အထက်မှာ ရက်စွဲရွေးပါ",
   "letters.tag":"မေတ္တာစာများ","letters.title":"နှလုံးသားထဲက စာလက်ဆောင်များ",
   "letters.sub":"",
@@ -694,7 +694,7 @@ function refreshMusicBtn(){
   const fStatus = document.getElementById('musicStatusText');
   if(fBar) fBar.classList.toggle('playing', playing);
   if(fBtn) fBtn.textContent = playing ? '❚❚' : '▶';
-  if(fStatus) fStatus.textContent = playing ? 'တေးဂီတ ဖွင့်ထားပါသည် 🎵' : 'ဖွင့်ရန် တို့ပါ 💚';
+  if(fStatus) fStatus.textContent = playing ? 'တေးဂီတ ဖွင့်ထားပါသည် 🎵' : 'မမ အကြိုက်ဆုံး သီချင်းလေး 💚';
 }
 function tryAutoplay(){
   if(playing || !ytReady || !ytPlayer || !userGestured) return;
