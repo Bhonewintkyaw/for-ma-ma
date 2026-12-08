@@ -1,9 +1,10 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.4.0/firebase-app.js';
 import {
-  getFirestore,
+  initializeFirestore,
   collection,
   doc,
   query,
+  orderBy,
   limit,
   getDocFromServer,
   onSnapshot,
@@ -840,18 +841,48 @@ function renderWishes(wishes){
 
 renderWishesLoading();
 
+const FALLBACK_FIREBASE_CONFIG = {
+  projectId: "rock-clarity-zwk2q",
+  appId: "1:69861352627:web:61e11bd660be46140e7cc6",
+  apiKey: "AIzaSyChyxY0347bho6uZzQyHAg-5LJ0v8oXPNc",
+  authDomain: "rock-clarity-zwk2q.firebaseapp.com",
+  firestoreDatabaseId: "ai-studio-formama-cd51e676-9fb5-473c-a14d-8bd9d55496ce",
+  storageBucket: "rock-clarity-zwk2q.firebasestorage.app",
+  messagingSenderId: "69861352627"
+};
+
+async function loadFirebaseConfig(){
+  try {
+    const cfgUrl = new URL('./firebase-applet-config.json', import.meta.url);
+    const res = await fetch(cfgUrl, { cache: 'no-store' });
+    if(res.ok){
+      const parsed = await res.json();
+      if(parsed && parsed.projectId && parsed.firestoreDatabaseId) return parsed;
+    }
+  } catch (e) {
+    // Fallback to embedded project config when hosted on subpaths or static mirrors
+  }
+  return FALLBACK_FIREBASE_CONFIG;
+}
+
 async function initFirebase(){
   try {
-    const res = await fetch('/firebase-applet-config.json', { cache: 'no-store' });
-    if(!res.ok) throw new Error('Firebase config load failed');
-    const cfg = await res.json();
+    const cfg = await loadFirebaseConfig();
     const app = initializeApp(cfg);
-    db = getFirestore(app, cfg.firestoreDatabaseId);
+    db = initializeFirestore(
+      app,
+      { experimentalAutoDetectLongPolling: true },
+      cfg.firestoreDatabaseId
+    );
 
     await testConnection();
 
-    // 1. Bounded real-time listener for Photos collection
-    const photosQuery = query(collection(db, 'photos'), limit(50));
+    // 1. Bounded real-time listener for Photos collection (newest first)
+    const photosQuery = query(
+      collection(db, 'photos'),
+      orderBy('uploadedAt', 'desc'),
+      limit(50)
+    );
     onSnapshot(photosQuery, (snapshot) => {
       const photos = [];
       snapshot.forEach((docSnap) => {
@@ -873,8 +904,12 @@ async function initFirebase(){
       handleFirestoreError(err, OperationType.LIST, 'photos');
     });
 
-    // 2. Bounded real-time listener for Wishes collection
-    const wishesQuery = query(collection(db, 'wishes'), limit(50));
+    // 2. Bounded real-time listener for Wishes collection (newest first)
+    const wishesQuery = query(
+      collection(db, 'wishes'),
+      orderBy('createdAt', 'desc'),
+      limit(50)
+    );
     onSnapshot(wishesQuery, (snapshot) => {
       const wishes = [];
       snapshot.forEach((docSnap) => {
